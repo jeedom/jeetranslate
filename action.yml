@@ -2,6 +2,10 @@ name: Jeetranslate
 description: 'Action to translate a Jeedom Plugin/core/other'
 
 inputs:
+  direct_commit:
+    description: 'Commit and push translations to the triggering branch instead of opening a pull request.'
+    required: false
+    default: 'false'
   source_language:
     description: 'Source language for translations, must be one of the following value: "fr_FR | en_US | es_ES | de_DE | it_IT". Default: "fr_FR"'
     type: string
@@ -46,6 +50,7 @@ runs:
       uses: actions/checkout@v7
       with:
         path: 'plugin'
+        fetch-depth: ${{ inputs.direct_commit == 'true' && 2 || 1 }}
 
     - name: "Checkout jeedom/core for default translations"
       uses: actions/checkout@v7
@@ -75,7 +80,21 @@ runs:
         export PYTHONPATH=$PYTHONPATH:${{ github.action_path }}
         python -m jeetranslate
 
+    - name: Commit plugin translations
+      if: inputs.direct_commit == 'true'
+      shell: bash
+      working-directory: plugin
+      run: |
+        test "$GITHUB_REF_TYPE" = branch
+        git add -- 'core/i18n/*.json'
+        if [ -f plugin_info/info.json ]; then git add -- plugin_info/info.json; fi
+        if git diff --cached --quiet; then exit 0; fi
+        git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          commit -m "[CI] Update plugin translations"
+        git push origin "HEAD:$GITHUB_REF"
+
     - name: "Determine files to stage for PR"
+      if: inputs.direct_commit != 'true'
       id: stage_files
       shell: bash
       run: |
@@ -86,6 +105,7 @@ runs:
         fi
 
     - name: "Create Pull Request to plugin..."
+      if: inputs.direct_commit != 'true'
       uses: peter-evans/create-pull-request@v8
       with:
         path: 'plugin'

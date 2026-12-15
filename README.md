@@ -16,8 +16,7 @@ This workflow will:
 - optional: call [deepl api](https://www.deepl.com) to translate automatically remaining texts. Please create a free account on <https://www.deepl.com> for this, it's free for 500.000 chars by month which should be more than enough for 50 new plugins or more by month;
 - generate new translations files (i18n) for selected target languages;
 - adapt info.json file with list of target languages if needed;
-- Automatically create a branch called `translations` and push changes on it (or adapt files if branch exists already);
-- create a pull request that you need to approve to commit the changes on the base branch (from where the workflow ran). So you can run it without risk, workflow will not changes anything without your final review!
+- create or update a pull request from `translations` by default. Workflows that opt into `direct_commit` push directly to the triggering branch.
 
 > Tip
 >
@@ -96,6 +95,7 @@ All inputs are **optional**. If not set, defaults values will be used.
 | `include_empty_translation` | Include prompts without translation language files | `boolean` | `true` |
 | `use_core_translations` | Tool will use translations from Jeedom core for missing plugin translations (before calling deepl api if available) *(only if source_language is fr_FR)* | `boolean` | `true` |
 | `generate_source_language_translations` | The translation file corresponding to the source language will be generated (which is useless) | `boolean` | `false` |
+| `direct_commit` | Push translated files to the triggering branch when enabled. | `boolean` | `false` |
 | `debug` | Set log level to debug | `boolean` | `false` |
 
 ### source_language
@@ -171,13 +171,9 @@ Example for *fr_FR* glossary:
 I've almost no knowledge in others languages than FR and EN, so the only glossary that I could start is the one for *fr_FR* to *en_US*.
 So, please, if you know typical mistakes that automatic translations tools do when translating to DE, ES, IT or PT, do not hesitate to submit a pull-request.
 
-## Direct commits on beta
+## Direct commits
 
-The optional `jeedom/jeetranslate/commit` action combines the plugin translations and documentation in one commit.
-The root action keeps its pull request workflow. The direct action is intended for pushes to `beta` and needs
-`contents: write` and `statuses: write`. Supply `deepl_api_key` and keep the French manual and changelog in
-`docs/fr_FR/index.md` and `docs/fr_FR/changelog.md`. The action translates all Markdown files in that directory
-into English, German and Spanish, using `docs/.translation_memory`. The plugin interface also includes Italian and Portuguese.
-The action stages the generated files, pushes without force only when necessary and posts the
-`jeedom/translations` status on the resulting commit. A rejected push cannot validate another commit.
-For documentation publishing, use the `docs_changed` output to dispatch the publisher on the updated branch.
+Set `direct_commit: true` on a branch workflow with `contents: write`. The action pushes only when
+the plugin translations or `plugin_info/info.json` change. A concurrent push is never overwritten.
+To translate documentation in the same job, run `jeedom/jeetranslate-docs` next with
+`direct_commit: true` and `existing_checkout: plugin`. This reuses the updated checkout.
