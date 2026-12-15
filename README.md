@@ -170,3 +170,20 @@ Example for *fr_FR* glossary:
 
 I've almost no knowledge in others languages than FR and EN, so the only glossary that I could start is the one for *fr_FR* to *en_US*.
 So, please, if you know typical mistakes that automatic translations tools do when translating to DE, ES, IT or PT, do not hesitate to submit a pull-request.
+
+## Direct commits on beta
+
+The optional `jeedom/jeetranslate/commit` action combines the plugin translations and documentation in one commit.
+The root action keeps its pull request workflow. The direct action is intended for pushes to `beta` and needs
+`contents: write` and `statuses: write`. Supply `deepl_api_key` and a documentation layout.
+
+| `docs` | French source |
+| --- | --- |
+| `full` | All Markdown files in `docs/fr_FR/` |
+| `changelog` | Only `docs/fr_FR/changelog.md` |
+| `flat` | Only `docs/changelog.md` |
+
+The default `docs_languages` are `en_US,es_ES,de_DE`. The plugin interface also includes Italian and Portuguese.
+The action stages the generated files, pushes without force only when necessary and posts the
+`jeedom/translations` status on the resulting commit. A rejected push cannot validate another commit.
+For documentation publishing, use the `docs_changed` output to dispatch the publisher on the updated branch.
