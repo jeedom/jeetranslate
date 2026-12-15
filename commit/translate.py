@@ -1,76 +1,49 @@
 """Generate and stage only the outputs of the two translators."""
 import json
 import os
-import re
 from pathlib import Path
-from shutil import copyfile
 from subprocess import run
-from tempfile import TemporaryDirectory
 
 from jeetranslate.translator import PluginTranslator
 from translator.translator import Translator
 
 
-def translate_docs(root, layout, languages, key):
+def translate_docs(root, key):
     docs = root / 'docs'
-    source = docs / ('changelog.md' if layout == 'flat' else 'fr_FR/changelog.md')
-    if not source.is_file():
-        raise FileNotFoundError(source)
+    source = docs / 'fr_FR'
+    for name in ('index.md', 'changelog.md'):
+        if not (source / name).read_text(encoding='utf-8').strip():
+            raise ValueError(f'Empty French source: {name}')
 
-    # Legacy plugins publish their other pages separately. Keep the original
-    # paths, translation dictionaries and index files untouched.
-    with TemporaryDirectory(dir=root) as tmp:
-        folder = docs if layout == 'full' else Path(tmp)
-        if folder != docs:
-            (folder / 'fr_FR').mkdir()
-            copyfile(source, folder / 'fr_FR/changelog.md')
-            if layout == 'changelog' and not (docs / '.translation_memory').exists():
-                (folder / 'i18n').mkdir()
-                for lang in languages:
-                    legacy = docs / 'i18n' / f'{lang}.json'
-                    if legacy.is_file():
-                        copyfile(legacy, folder / 'i18n' / legacy.name)
+    languages = ['en_US', 'es_ES', 'de_DE']
+    translator = Translator(deepl_api_key=key, target_languages=languages, cwd=root)
+    if translator.start() != 0:
+        raise RuntimeError('Documentation translation failed')
 
-        memory = docs / '.translation_memory'
-        translator = Translator(deepl_api_key=key, target_languages=languages, cwd=root,
-                                docs_roots=[folder.name], memory_path=str(memory))
-        if translator.start() != 0:
-            raise RuntimeError('Documentation translation failed')
-        files = []
-        for lang in languages:
-            for src in (folder / 'fr_FR').rglob('*.md'):
-                relative = src.relative_to(folder / 'fr_FR')
-                target = docs / lang / relative
-                if folder != docs:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    content = (folder / lang / relative).read_text(encoding='utf-8')
-                    if layout == 'flat' and content.startswith('---\n'):
-                        content = re.sub(r'^lang: .*$', 'lang: ' + lang[:2], content, count=1, flags=re.M)
-                    target.write_text(content, encoding='utf-8')
-                if not target.read_text(encoding='utf-8').strip():
-                    raise ValueError(f'Empty translation: {target}')
-                files.append(target)
-            files.append(memory / f'{lang}.json')
-        return files
+    files = []
+    for lang in languages:
+        for page in source.rglob('*.md'):
+            target = docs / lang / page.relative_to(source)
+            if not target.read_text(encoding='utf-8').strip():
+                raise ValueError(f'Empty translation: {target}')
+            files.append(target)
+        files.append(docs / '.translation_memory' / f'{lang}.json')
+    return files
 
 
 def main():
     key = os.environ['deepl_api_key'].strip()
-    layout = os.environ['docs_layout']
-    languages = os.environ['docs_languages'].split(',')
-    targets = os.environ['target_languages'].split(',')
-    if not key or layout not in ('flat', 'full', 'changelog') or not set(languages) <= set(targets):
-        raise ValueError('Check DeepL key, documentation layout and languages')
-
+    if not key:
+        raise ValueError('Missing DeepL API key')
     root = Path('plugin').resolve()
     PluginTranslator(Path.cwd()).start()
     files = [root / 'plugin_info/info.json']
-    for lang in targets:
+    for lang in os.environ['target_languages'].split(','):
         path = root / 'core/i18n' / f'{lang}.json'
         if not json.loads(path.read_text(encoding='utf-8')):
             raise ValueError(f'Empty translation: {path}')
         files.append(path)
-    files.extend(translate_docs(root, layout, languages, key))
+    files.extend(translate_docs(root, key))
     run(['git', 'add', '--', *files], cwd=root, check=True)
 
 
